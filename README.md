@@ -4,7 +4,7 @@ A lightweight, responsive AI chat interface powered by a local Ollama model.
 
 ## Requirements
 
-- [Ollama](https://ollama.com/) running on `http://127.0.0.1:11434`
+- [Ollama](https://ollama.com/)
 - The `qwen3.5:4b` model available in Ollama
 
 Start the model with:
