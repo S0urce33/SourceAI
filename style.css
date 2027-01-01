@@ -647,12 +647,34 @@ body[data-theme="neon-nocturne"] .theme-picker { border-color: var(--theme-borde
 body[data-theme="neon-nocturne"] .theme-picker:hover,
 body[data-theme="neon-nocturne"] .theme-picker[aria-expanded="true"] { background: var(--theme-hover); }
 body[data-theme="neon-nocturne"] .model-sparkle,
-body[data-theme="neon-nocturne"] .option-glyph { color: var(--theme-purple); }
+body[data-theme="neon-nocturne"] .option-glyph {
+  display: inline-block;
+  width: 19px;
+  height: 19px;
+  flex: 0 0 19px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: url("femme-soule.png") center 32% / 160% no-repeat;
+  color: transparent;
+  font-size: 0;
+}
 body[data-theme="neon-nocturne"] .check,
 body[data-theme="neon-nocturne"] .theme-check { color: var(--theme-accent); }
 body[data-theme="neon-nocturne"] .welcome-mark,
 body[data-theme="neon-nocturne"] .message-avatar,
 body[data-theme="neon-nocturne"] .plan-icon { border-color: var(--theme-border); background: var(--theme-accent-soft); color: var(--theme-purple); }
+body[data-theme="neon-nocturne"] .welcome-mark span,
+body[data-theme="neon-nocturne"] .message-avatar {
+  overflow: hidden;
+  border-radius: 50%;
+  background-image: url("femme-soule.png");
+  background-position: center 32%;
+  background-size: 160%;
+  background-repeat: no-repeat;
+  color: transparent;
+  font-size: 0;
+}
+body[data-theme="neon-nocturne"] .welcome-mark span { display: block; width: 30px; height: 30px; }
 body[data-theme="neon-nocturne"] h1 em { color: var(--theme-accent); }
 body[data-theme="neon-nocturne"] .prompt-card small,
 body[data-theme="neon-nocturne"] .model-option small { color: var(--theme-muted); }
