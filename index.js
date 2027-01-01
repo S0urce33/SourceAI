@@ -1,4 +1,4 @@
-essages = document.querySelector("#messages");
+messages = document.querySelector("#messages");
 const sidebar = document.querySelector("#sidebar");
 const sidebarScrim = document.querySelector("#sidebar-scrim");
 const modelPicker = document.querySelector("#model-picker");
