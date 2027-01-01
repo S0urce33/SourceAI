@@ -17,8 +17,4 @@ Then open `index.html` in a browser. The chat sends requests directly to
 Ollama's local `/api/chat` endpoint; no app server or API key is required.
 Conversations and the selected theme are saved in that browser's local storage.
 
-## Files
-
-- `index.html` — app markup
-- `style.css` — responsive layout and color themes
-- `index.js` — chat, Ollama streaming, theme selection, and local history
+The website is live at https://sourceai.wasmer.app/
