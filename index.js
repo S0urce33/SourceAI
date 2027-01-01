@@ -17,6 +17,7 @@ const historyMenuToggle = document.querySelector("#history-menu-toggle");
 const historyMenu = document.querySelector("#history-menu");
 const clearConversationsButton = document.querySelector("#clear-conversations");
 const modelName = "qwen3.5:4b";
+const chatEndpoint = window.SOURCE_API_URL || "/api/chat";
 const chatHistory = [];
 let conversations = loadConversations();
 let activeConversationId = null;
@@ -248,7 +249,7 @@ function startNewChat() {
 
 async function readChatStream(response, onContent) {
   if (!response.body) {
-    throw new Error("Ollama returned a response without a readable stream.");
+    throw new Error("The hosted model returned a response without a readable stream.");
   }
 
   const reader = response.body.getReader();
@@ -263,7 +264,7 @@ async function readChatStream(response, onContent) {
     try {
       payload = JSON.parse(line);
     } catch {
-      throw new Error("Ollama returned an invalid streaming response.");
+      throw new Error("The hosted model returned an invalid streaming response.");
     }
 
     if (payload.error) throw new Error(payload.error);
@@ -326,7 +327,7 @@ async function submitMessage(text) {
   messages.scrollIntoView({ behavior: "smooth", block: "end" });
 
   try {
-    const response = await fetch("http://127.0.0.1:11434/api/chat", {
+    const response = await fetch(chatEndpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -339,7 +340,7 @@ async function submitMessage(text) {
 
     if (!response.ok) {
       const details = await response.text();
-      throw new Error(`Ollama returned HTTP ${response.status}: ${details}`);
+      throw new Error(`The hosted model returned HTTP ${response.status}: ${details}`);
     }
 
     const reply = await readChatStream(response, (content) => {
@@ -362,7 +363,7 @@ async function submitMessage(text) {
     if (turnIndex !== -1) chatHistory.splice(turnIndex, 1);
     assistantReply.message.classList.add("error");
     assistantReply.paragraph.textContent =
-      `The local Qwen model request failed. Check that Ollama is running with ${modelName} installed. ${error.message}`;
+      `The hosted Qwen model request failed. Check that the Source inference service is online. ${error.message}`;
     conversation.messages.push({
       role: "assistant",
       content: assistantReply.paragraph.textContent,
