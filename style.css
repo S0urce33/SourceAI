@@ -74,7 +74,16 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .plan-copy strong, .profile-copy strong { color: #545950; font-size: 10.5px; font-weight: 600; }
 .plan-copy small, .profile-copy small { color: #999b93; font-size: 9.5px; }
 .plan-arrow { width: 15px; height: 15px; margin-left: auto; color: #a0a29a; }
+.donation-options { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 1px; }
+.donation-link { display: grid; gap: 3px; padding: 8px 7px; border: 1px solid #e8e7df; border-radius: 8px; background: #fafaf7; color: #545950; text-decoration: none; }
+.donation-link strong { font-size: 10px; font-weight: 650; }
+.donation-link small { color: #999b93; font-size: 8.5px; }
+.donation-link:hover:not([aria-disabled="true"]) { border-color: #b6c4ac; background: #f2f5ee; }
+.donation-link[aria-disabled="true"] { opacity: .58; cursor: not-allowed; }
+.sidebar-status { margin: 6px 3px 9px; color: #92958d; font-size: 9px; line-height: 1.4; }
+.sidebar-status.error { color: #a34639; }
 .profile-button { display: flex; align-items: center; width: 100%; gap: 10px; padding: 9px 6px 3px; border: 0; border-top: 1px solid #e7e8e2; background: transparent; text-align: left; cursor: pointer; }
+.profile-button:disabled { cursor: wait; opacity: .7; }
 .avatar { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 50%; background: #e7d8c8; color: #765d4b; font: 600 12px "Manrope", sans-serif; }
 .profile-menu-icon { width: 16px; height: 16px; margin-left: auto; color: #999b94; fill: currentColor; stroke: none; }
 
@@ -694,6 +703,10 @@ body[data-theme="neon-nocturne"] .tool-button,
 body[data-theme="neon-nocturne"] .mode-button { color: var(--theme-muted); }
 body[data-theme="neon-nocturne"] .tool-divider,
 body[data-theme="neon-nocturne"] .profile-button { border-color: var(--theme-border); }
+body[data-theme]:not([data-theme="sage"]) .donation-link { border-color: var(--theme-border); background: var(--theme-surface); color: var(--theme-text); }
+body[data-theme]:not([data-theme="sage"]) .donation-link small,
+body[data-theme]:not([data-theme="sage"]) .sidebar-status { color: var(--theme-faint); }
+body[data-theme]:not([data-theme="sage"]) .donation-link:hover:not([aria-disabled="true"]) { background: var(--theme-bg); }
 body[data-theme="neon-nocturne"] .send-button { background: var(--theme-accent); color: var(--theme-bg); }
 body[data-theme="neon-nocturne"] .send-button:hover:not(:disabled) { background: var(--theme-accent-hover); }
 body[data-theme="neon-nocturne"] .send-button:disabled { background: var(--theme-hover); color: var(--theme-faint); }

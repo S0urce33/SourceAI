@@ -16,13 +16,166 @@ const historyEmpty = document.querySelector("#history-empty");
 const historyMenuToggle = document.querySelector("#history-menu-toggle");
 const historyMenu = document.querySelector("#history-menu");
 const clearConversationsButton = document.querySelector("#clear-conversations");
-const modelName = "qwen3.5:4b";
+const accountButton = document.querySelector("#account-button");
+const accountAvatar = document.querySelector("#account-avatar");
+const accountName = document.querySelector("#account-name");
+const accountDetail = document.querySelector("#account-detail");
+const accountStatus = document.querySelector("#account-status");
+const donationStatus = document.querySelector("#donation-status");
+const oneTimeDonationLink = document.querySelector("#donate-once");
+const monthlyDonationLink = document.querySelector("#donate-monthly");
+let modelName = "qwen3.5:4b";
 const chatEndpoint = window.SOURCE_API_URL || "/api/chat";
 const chatHistory = [];
+let currentUser = null;
+let supabaseClient = null;
+let isRestoringAccount = false;
+let accountTransitionQueue = Promise.resolve();
+let cloudSyncQueue = Promise.resolve();
 let conversations = loadConversations();
 let activeConversationId = null;
 let currentRequestController = null;
 let isGenerating = false;
+
+function formatModelName(name) {
+  if (name === "qwen3.5:4b") return "Qwen3.5 4B";
+  return name;
+}
+
+function updateAccountProfile(user) {
+  const displayName = user?.user_metadata?.full_name || user?.email || "";
+  const email = user?.email || "";
+  accountAvatar.textContent = user ? (displayName[0] || "G").toUpperCase() : "G";
+  accountName.textContent = user ? displayName : "Sign in with Google";
+  accountDetail.textContent = user ? `${email} · Click to sign out` : "Sync history across devices";
+  accountButton.setAttribute(
+    "aria-label",
+    user ? `Signed in as ${email}. Click to sign out.` : "Sign in with Google",
+  );
+}
+
+function setAccountStatus(message, isError = false) {
+  accountStatus.textContent = message;
+  accountStatus.classList.toggle("error", isError);
+}
+
+function safeBuyMeACoffeeUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      !["buymeacoffee.com", "www.buymeacoffee.com"].includes(url.hostname.toLowerCase()) ||
+      url.pathname === "/" ||
+      url.username ||
+      url.password
+    ) {
+      return null;
+    }
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function configureDonationLinks() {
+  const donationUrls = [
+    [oneTimeDonationLink, window.SOURCE_BMC_ONE_TIME_URL],
+    [monthlyDonationLink, window.SOURCE_BMC_MONTHLY_URL],
+  ];
+  let enabled = 0;
+  donationUrls.forEach(([link, value]) => {
+    const url = safeBuyMeACoffeeUrl(value);
+    if (url) {
+      link.href = url;
+      link.setAttribute("aria-disabled", "false");
+      enabled += 1;
+    } else {
+      link.href = "#";
+      link.setAttribute("aria-disabled", "true");
+    }
+  });
+  donationStatus.textContent = enabled === donationUrls.length
+    ? "Buy Me a Coffee checkout opens in a new tab."
+    : "Add your Buy Me a Coffee payment-page links in config.js to enable donations.";
+}
+
+function conversationStorageKey(userId = currentUser?.id) {
+  return userId ? `source-conversations-${userId}` : "source-conversations";
+}
+
+function queueCloudOperation(operation, description) {
+  cloudSyncQueue = cloudSyncQueue.then(operation).catch((error) => {
+    console.error(`${description} failed.`, error);
+    setAccountStatus(`History sync failed: ${error.message}`, true);
+  });
+  return cloudSyncQueue;
+}
+
+function toCloudConversation(conversation, userId = currentUser?.id) {
+  return {
+    id: conversation.id,
+    user_id: userId,
+    title: conversation.title,
+    messages: conversation.messages,
+    updated_at: new Date(conversation.updatedAt || Date.now()).toISOString(),
+  };
+}
+
+function queueConversationUpsert(conversation) {
+  if (!supabaseClient || !currentUser || isRestoringAccount) return;
+  const record = toCloudConversation(conversation);
+  queueCloudOperation(async () => {
+    const { error } = await supabaseClient
+      .from("conversations")
+      .upsert(record, { onConflict: "id" });
+    if (error) throw error;
+  }, "Saving conversation");
+}
+
+function queueConversationDelete(id) {
+  if (!supabaseClient || !currentUser) return;
+  const userId = currentUser.id;
+  queueCloudOperation(async () => {
+    const { error } = await supabaseClient
+      .from("conversations")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+    if (error) throw error;
+  }, "Deleting conversation");
+}
+
+function queueAllConversationsDelete() {
+  if (!supabaseClient || !currentUser) return;
+  const userId = currentUser.id;
+  queueCloudOperation(async () => {
+    const { error } = await supabaseClient
+      .from("conversations")
+      .delete()
+      .eq("user_id", userId);
+    if (error) throw error;
+  }, "Deleting account history");
+}
+
+async function refreshActiveModel() {
+  const modelEndpoint = chatEndpoint.replace(/\/chat(?:\?.*)?$/, "/model");
+  const response = await fetch(modelEndpoint, { headers: { Accept: "application/json" } });
+  if (!response.ok) {
+    throw new Error(`The hosted model endpoint returned HTTP ${response.status}.`);
+  }
+
+  const data = await response.json();
+  if (typeof data.model !== "string" || !data.model.trim()) {
+    throw new Error("The hosted model endpoint returned an invalid model name.");
+  }
+
+  modelName = data.model;
+  const displayName = `${formatModelName(modelName)}${data.online === false ? " (offline)" : ""}`;
+  modelPicker.querySelector("span:nth-child(2)").textContent = displayName;
+  const selectedOption = modelMenu.querySelector(".model-option.selected");
+  if (selectedOption) selectedOption.querySelector("strong").textContent = displayName;
+}
 
 function setTheme(theme) {
   if (!availableThemes.has(theme)) return;
@@ -90,9 +243,9 @@ function addMessage(text, role, content) {
   return { message, paragraph };
 }
 
-function loadConversations() {
+function loadConversations(storageKey = conversationStorageKey()) {
   try {
-    const stored = localStorage.getItem("source-conversations");
+    const stored = localStorage.getItem(storageKey);
     if (!stored) return [];
 
     const parsed = JSON.parse(stored);
@@ -124,8 +277,138 @@ function loadConversations() {
   }
 }
 
-function saveConversations() {
-  localStorage.setItem("source-conversations", JSON.stringify(conversations));
+function saveConversations(changedConversation = null) {
+  localStorage.setItem(conversationStorageKey(), JSON.stringify(conversations));
+  if (changedConversation) queueConversationUpsert(changedConversation);
+}
+
+function mergeConversations(remoteRows, localConversations) {
+  const merged = new Map();
+  remoteRows.forEach((row) => {
+    if (
+      !row ||
+      typeof row.id !== "string" ||
+      typeof row.title !== "string" ||
+      !Array.isArray(row.messages)
+    ) {
+      return;
+    }
+    const updatedAt = Date.parse(row.updated_at) || 0;
+    merged.set(row.id, { id: row.id, title: row.title, messages: row.messages, updatedAt });
+  });
+  localConversations.forEach((conversation) => {
+    const existing = merged.get(conversation.id);
+    if (!existing || conversation.updatedAt >= existing.updatedAt) {
+      merged.set(conversation.id, conversation);
+    }
+  });
+  return [...merged.values()].sort((first, second) => second.updatedAt - first.updatedAt);
+}
+
+async function applyAccountSession(session) {
+  const user = session?.user || null;
+  if (currentUser?.id === user?.id) {
+    currentUser = user;
+    updateAccountProfile(user);
+    if (!user) {
+      setAccountStatus("Guest chats stay on this device. Signed-in chats sync through Supabase.");
+    }
+    return;
+  }
+
+  currentUser = user;
+  updateAccountProfile(user);
+  if (!user) {
+    isRestoringAccount = false;
+    conversations = loadConversations("source-conversations");
+    resetConversationView();
+    setAccountStatus("Signed out. Guest chats stay on this device; account history is hidden.");
+    return;
+  }
+
+  isRestoringAccount = true;
+  setAccountStatus("Syncing your conversations…");
+  const userStorageKey = conversationStorageKey(user.id);
+  conversations = mergeConversations([], [
+    ...loadConversations(userStorageKey),
+    ...loadConversations("source-conversations"),
+    ...conversations,
+  ]);
+  localStorage.setItem(userStorageKey, JSON.stringify(conversations));
+  renderHistory();
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("conversations")
+      .select("id, title, messages, updated_at")
+      .order("updated_at", { ascending: false });
+    if (error) throw error;
+    if (currentUser?.id !== user.id) return;
+
+    conversations = mergeConversations(data || [], [
+      ...loadConversations(userStorageKey),
+      ...loadConversations("source-conversations"),
+      ...conversations,
+    ]);
+    localStorage.setItem(userStorageKey, JSON.stringify(conversations));
+    renderHistory();
+
+    if (conversations.length) {
+      const { error: syncError } = await supabaseClient
+        .from("conversations")
+        .upsert(
+          conversations.map((conversation) => toCloudConversation(conversation, user.id)),
+          { onConflict: "id" },
+        );
+      if (syncError) throw syncError;
+    }
+    localStorage.removeItem("source-conversations");
+    setAccountStatus("Signed in. Conversation history is synced across devices.");
+  } finally {
+    if (currentUser?.id === user.id) isRestoringAccount = false;
+  }
+}
+
+function enqueueAccountSession(session) {
+  accountTransitionQueue = accountTransitionQueue
+    .then(() => applyAccountSession(session))
+    .catch((error) => {
+      console.error("Could not load account conversation history.", error);
+      isRestoringAccount = false;
+      setAccountStatus(`Account sync failed: ${error.message}`, true);
+    });
+  return accountTransitionQueue;
+}
+
+async function initializeSupabase() {
+  updateAccountProfile(null);
+  const projectUrl = window.SOURCE_SUPABASE_URL;
+  const publishableKey = window.SOURCE_SUPABASE_ANON_KEY;
+  if (!projectUrl || !publishableKey || window.SOURCE_SUPABASE_READY !== true) {
+    setAccountStatus(
+      projectUrl && publishableKey
+        ? "Finish the Supabase schema and Google provider setup to enable account sync."
+        : "Configure Supabase to enable Google sign-in and cross-device history.",
+    );
+    return;
+  }
+
+  try {
+    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.121.0");
+    if (typeof createClient !== "function") {
+      throw new Error("The Supabase client could not be loaded.");
+    }
+    supabaseClient = createClient(projectUrl, publishableKey);
+    supabaseClient.auth.onAuthStateChange((_event, session) => {
+      enqueueAccountSession(session);
+    });
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) throw error;
+    await enqueueAccountSession(data.session);
+  } catch (error) {
+    console.error("Could not initialize Google sign-in.", error);
+    setAccountStatus(`Google sign-in is unavailable: ${error.message}`, true);
+  }
 }
 
 function renderHistory() {
@@ -228,6 +511,7 @@ function deleteConversation(id) {
   conversations = conversations.filter((item) => item.id !== id);
   if (activeConversationId === id) resetConversationView();
   saveConversations();
+  queueConversationDelete(id);
   renderHistory();
 }
 
@@ -239,6 +523,7 @@ function deleteAllConversations() {
   conversations = [];
   resetConversationView();
   saveConversations();
+  queueAllConversationsDelete();
   renderHistory();
 }
 
@@ -313,7 +598,7 @@ async function submitMessage(text) {
   chatHistory.push(userTurn);
   conversation.messages.push(userTurn);
   conversation.updatedAt = Date.now();
-  saveConversations();
+  saveConversations(conversation);
   renderHistory();
   const assistantReply = addMessage("Thinking...", "assistant");
 
@@ -353,7 +638,7 @@ async function submitMessage(text) {
     chatHistory.push(assistantTurn);
     conversation.messages.push(assistantTurn);
     conversation.updatedAt = Date.now();
-    saveConversations();
+    saveConversations(conversation);
     renderHistory();
   } catch (error) {
     if (error.name === "AbortError") return;
@@ -363,14 +648,14 @@ async function submitMessage(text) {
     if (turnIndex !== -1) chatHistory.splice(turnIndex, 1);
     assistantReply.message.classList.add("error");
     assistantReply.paragraph.textContent =
-      `The hosted Qwen model request failed. Check that the Source inference service is online. ${error.message}`;
+      `The hosted model request failed. Check that the Source inference service is online. ${error.message}`;
     conversation.messages.push({
       role: "assistant",
       content: assistantReply.paragraph.textContent,
       error: true,
     });
     conversation.updatedAt = Date.now();
-    saveConversations();
+    saveConversations(conversation);
     renderHistory();
   } finally {
     if (currentRequestController === requestController) {
@@ -488,3 +773,51 @@ document.addEventListener("keydown", (event) => {
     closeHistoryMenu();
   }
 });
+
+accountButton.addEventListener("click", async () => {
+  if (!supabaseClient) {
+    setAccountStatus("Google sign-in is not ready. Finish the Supabase setup instructions first.", true);
+    return;
+  }
+
+  accountButton.disabled = true;
+  try {
+    if (currentUser) {
+      await cloudSyncQueue;
+      const { error } = await supabaseClient.auth.signOut();
+      if (error) throw error;
+      await enqueueAccountSession(null);
+    } else {
+      const { error } = await supabaseClient.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
+      });
+      if (error) throw error;
+    }
+  } catch (error) {
+    console.error("Google sign-in action failed.", error);
+    setAccountStatus(`Google sign-in failed: ${error.message}`, true);
+  } finally {
+    accountButton.disabled = false;
+  }
+});
+
+[oneTimeDonationLink, monthlyDonationLink].forEach((link) => {
+  link.addEventListener("click", (event) => {
+    if (link.getAttribute("aria-disabled") === "true") {
+      event.preventDefault();
+      donationStatus.textContent = "Donation links are not configured yet.";
+    }
+  });
+});
+
+configureDonationLinks();
+initializeSupabase();
+refreshActiveModel().catch((error) => {
+  console.error("Could not refresh the active model name.", error);
+});
+window.setInterval(() => {
+  refreshActiveModel().catch((error) => {
+    console.error("Could not refresh the active model name.", error);
+  });
+}, 30_000);

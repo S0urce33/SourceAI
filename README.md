@@ -13,6 +13,9 @@ The API endpoint must accept `POST /api/chat`, stream newline-delimited JSON
 chat responses, and allow requests from `https://sourceai.wasmer.app`. Do not
 put API keys or other secrets in `config.js`; it is public browser code.
 
-Conversations and the selected theme are saved in the visitor's browser's
-local storage. Available themes include Sage, Catppuccin Latte and Mocha,
+Guest conversations and the selected theme are saved in the visitor's browser.
+Google sign-in can sync conversations across devices when configured with
+Supabase. See [`supabase/README.md`](./supabase/README.md) for setup steps and
+the per-user row-level security schema. Buy Me a Coffee donation links are also
+configured there. Available themes include Sage, Catppuccin Latte and Mocha,
 Midnight Red, and Drunken Goddess Reflux.
