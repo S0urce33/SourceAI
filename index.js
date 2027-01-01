@@ -1,8 +1,4 @@
-const composer = document.querySelector("#composer");
-const input = document.querySelector("#message-input");
-const sendButton = document.querySelector("#send-button");
-const welcome = document.querySelector("#welcome");
-const messages = document.querySelector("#messages");
+essages = document.querySelector("#messages");
 const sidebar = document.querySelector("#sidebar");
 const sidebarScrim = document.querySelector("#sidebar-scrim");
 const modelPicker = document.querySelector("#model-picker");
