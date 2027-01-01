@@ -1,4 +1,8 @@
-const composer = document.querySelector("#composer");
+
+    deleteButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            deleteConversation(conversation.id);
+    });const composer = document.querySelector("#composer");
 const input = document.querySelector("#message-input");
 const sendButton = document.querySelector("#send-button");
 const welcome = document.querySelector("#welcome");
